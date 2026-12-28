@@ -6,7 +6,7 @@ $tid = $role === 'teacher' ? (int)$_SESSION['user']['id'] : (int)($_GET['id'] ??
 $st = $pdo->prepare('SELECT id,name,photo FROM users WHERE id=?'); $st->execute([$tid]); $T = $st->fetch();
 if (!$T) redirect($role === 'teacher' ? 'index.php' : 'teachers.php');
 $canAcc = in_array($role, ['admin', 'accountant'], true);
-$allTabs = ['overview' => 'نظرة عامة', 'students' => 'الطلاب', 'lessons' => 'الحصص', 'homework' => 'الواجبات', 'exams' => 'الاختبارات',
+$allTabs = ['overview' => 'نظرة عامة', 'students' => 'الطلاب', 'lessons' => 'الحصص', 'homework' => 'الواجبات', 'exams' => 'الاختبارات', 'certificates' => 'الشهادات', 'isnads' => 'أسانيدي',
     'parents' => 'أولياء الأمور', 'meetings' => 'الاجتماعات (Zoom / Teams)', 'accounts' => 'الحسابات'];
 $tabs = $role === 'accountant' ? ['accounts' => $allTabs['accounts']] : $allTabs;
 $tab = $_GET['tab'] ?? '';
@@ -68,6 +68,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $role !== 'accountant' && in_array(
     }
 }
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $role !== 'accountant' && ($_POST['action'] ?? '') === 'create_cert') {
+    check_csrf();
+    [$okc, $msgc] = cert_teacher_create($tid, $_POST);
+    flash($msgc, $okc ? 'success' : 'danger');
+    redirect("$base&tab=certificates");
+}
 include __DIR__ . '/' . ($AREA === 'admin' ? 'header.php' : 'portal_header.php');
 $sums = $pdo->prepare('SELECT kind, COALESCE(SUM(amount),0) s FROM teacher_accounts WHERE teacher_id=? GROUP BY kind');
 $sums->execute([$tid]);
@@ -203,6 +209,59 @@ if ($tab === 'parents') {
     ]);
 }
 
+if ($tab === 'isnads') {
+    render_crud([
+        'table' => 'isnads', 'title' => 'أسانيدي في القراءات', 'add_label' => 'إضافة سند',
+        'self' => $self, 'own' => "teacher_id=$tid", 'force' => ['teacher_id' => $tid],
+        'where' => "teacher_id=$tid", 'order' => 'id DESC',
+        'fields' => [
+            'title' => ['label' => 'عنوان السند (مثال: سندي في رواية حفص عن عاصم)', 'required' => true],
+            'riwaya' => ['label' => 'الرواية', 'type' => 'select', 'dyn' => true, 'options' => cat_opts('riwaya')],
+            'chain_text' => ['label' => 'السلسلة: سطر لكل راوٍ بدءاً من شيخك صعوداً إلى النبي ﷺ (يمكن كتابة بيان بعد " - ")', 'type' => 'textarea', 'required' => true],
+            'notes' => ['label' => 'ملاحظات'],
+        ],
+        'columns' => ['title' => 'العنوان', 'riwaya' => 'الرواية', 'n' => 'عدد الرواة'],
+        'query' => "SELECT *, LENGTH(chain_text)-LENGTH(REPLACE(chain_text,CHAR(10),''))+1 AS n FROM isnads",
+    ]);
+}
+if ($tab === 'certificates') {
+    $myStu = $pdo->query("SELECT id,name FROM students WHERE id IN ($scope) ORDER BY name")->fetchAll();
+    $isn = $pdo->prepare('SELECT id,title,riwaya FROM isnads WHERE teacher_id=? OR teacher_id IS NULL ORDER BY title'); $isn->execute([$tid]); $isn = $isn->fetchAll();
+    $cl = $pdo->prepare("SELECT c.*, s.name sname FROM certificates c JOIN students s ON s.id=c.student_id WHERE c.issuer_id=? OR c.student_id IN ($scope) ORDER BY c.id DESC LIMIT 100"); $cl->execute([$tid]); $cl = $cl->fetchAll();
+    $stl = cert_status_labels(); $riw = cat_opts('riwaya'); $ctl = cat_opts('cert_title'); ?>
+    <div class="row g-3 mb-4">
+      <div class="col-lg-6"><div class="card h-100"><div class="card-header fw-bold"><i class="bi bi-award"></i> شهادة تقدير (تُعتمد فوراً)</div><div class="card-body">
+        <form method="post" class="row g-2"><input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="action" value="create_cert"><input type="hidden" name="type" value="appreciation">
+          <div class="col-md-6"><select name="student_id" class="form-select" required><option value="">— الطالب —</option><?php foreach ($myStu as $s): ?><option value="<?= (int)$s['id'] ?>"><?= e($s['name']) ?></option><?php endforeach; ?></select></div>
+          <div class="col-md-6"><input name="title" list="ctl" class="form-control" placeholder="عنوان الشهادة (شهادة تقدير)"><datalist id="ctl"><?php foreach ($ctl as $x): ?><option value="<?= e($x) ?>"><?php endforeach; ?></datalist></div>
+          <div class="col-12"><textarea name="body" rows="2" class="form-control" placeholder="نص الشهادة (اتركه فارغاً للنص الجاهز)"></textarea></div>
+          <div class="col-md-6"><select name="style" class="form-select"><?php foreach (cert_styles() as $k => $l): ?><option value="<?= $k ?>"><?= e($l) ?></option><?php endforeach; ?></select></div>
+          <div class="col-md-6"><input type="date" name="issue_date" class="form-control" value="<?= date('Y-m-d') ?>"></div>
+          <div class="col-12"><label class="small"><input type="checkbox" name="sign_supervisor" value="1"> إضافة توقيع <?= e(setting('org_supervisor_title', 'مشرف القراءات')) ?></label></div>
+          <div class="col-12"><button class="btn btn-success">إصدار الشهادة</button></div>
+        </form></div></div></div>
+      <div class="col-lg-6"><div class="card h-100"><div class="card-header fw-bold"><i class="bi bi-patch-check"></i> طلب إجازة بالسند (تنتظر اعتماد المدير)</div><div class="card-body">
+        <?php if (!$isn): ?><div class="alert alert-warning py-2">أضف سنداً أولاً من تبويب «أسانيدي».</div><?php endif; ?>
+        <form method="post" class="row g-2"><input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>"><input type="hidden" name="action" value="create_cert"><input type="hidden" name="type" value="ijazah">
+          <div class="col-md-6"><select name="student_id" class="form-select" required><option value="">— الطالب —</option><?php foreach ($myStu as $s): ?><option value="<?= (int)$s['id'] ?>"><?= e($s['name']) ?></option><?php endforeach; ?></select></div>
+          <div class="col-md-6"><select name="riwaya" class="form-select" required><option value="">— الرواية —</option><?php foreach ($riw as $x): ?><option value="<?= e($x) ?>"><?= e($x) ?></option><?php endforeach; ?></select></div>
+          <div class="col-md-6"><select name="recitation_mode" class="form-select"><?php foreach (cert_modes() as $m): ?><option value="<?= e($m) ?>"><?= e($m) ?></option><?php endforeach; ?></select></div>
+          <div class="col-md-6"><input name="scope" class="form-control" placeholder="المقدار (القرآن الكريم كاملاً)"></div>
+          <div class="col-md-8"><select name="isnad_id" class="form-select" required><option value="">— السند —</option><?php foreach ($isn as $x): ?><option value="<?= (int)$x['id'] ?>"><?= e($x['title']) ?></option><?php endforeach; ?></select></div>
+          <div class="col-md-4"><select name="style" class="form-select"><?php foreach (cert_styles() as $k => $l): ?><option value="<?= $k ?>"><?= e($l) ?></option><?php endforeach; ?></select></div>
+          <div class="col-12"><label class="small"><input type="checkbox" name="sign_supervisor" value="1"> إضافة توقيع <?= e(setting('org_supervisor_title', 'مشرف القراءات')) ?></label></div>
+          <div class="col-12"><button class="btn btn-success" <?= $isn ? '' : 'disabled' ?>>إرسال الطلب</button></div>
+        </form></div></div></div>
+    </div>
+    <div class="card"><div class="table-responsive"><table class="table align-middle mb-0">
+      <thead class="table-light"><tr><th>الطالب</th><th>النوع</th><th>العنوان</th><th>التاريخ</th><th>الحالة</th><th></th></tr></thead><tbody>
+      <?php foreach ($cl as $c): ?><tr><td><?= e($c['sname']) ?></td><td><?= e(cert_types()[$c['type']] ?? '') ?></td><td><?= e($c['title']) ?></td><td><?= e($c['issue_date']) ?></td>
+        <td><span class="badge bg-<?= $stl[$c['status']][1] ?>"><?= e($stl[$c['status']][0]) ?></span></td>
+        <td><a class="btn btn-sm btn-outline-success" target="_blank" href="<?= e(root_url()) ?>/certificate.php?id=<?= (int)$c['id'] ?>"><i class="bi bi-printer"></i> عرض / طباعة</a></td></tr><?php endforeach; ?>
+      <?php if (!$cl): ?><tr><td colspan="6" class="text-center text-muted py-4">لا توجد شهادات بعد</td></tr><?php endif; ?>
+    </tbody></table></div></div>
+    <?php
+}
 if ($tab === 'meetings') {
     $hs = $pdo->prepare('SELECT id,name FROM halaqat WHERE teacher_id=?'); $hs->execute([$tid]); $hs = $hs->fetchAll();
     $ms = $pdo->prepare('SELECT m.*, h.name hname FROM meetings m LEFT JOIN halaqat h ON h.id=m.halaqa_id WHERE m.teacher_id=? ORDER BY m.start_at DESC LIMIT 50'); $ms->execute([$tid]); $ms = $ms->fetchAll();

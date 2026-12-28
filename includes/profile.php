@@ -1,16 +1,23 @@
 <?php
-function save_photo($key, $old = null) {
+function save_image($key, $subdir, $max) {
     if (empty($_FILES[$key]['name']) || $_FILES[$key]['error'] !== UPLOAD_ERR_OK) return null;
-    if ($_FILES[$key]['size'] > 3 * 1024 * 1024) throw new Exception('حجم الصورة أكبر من 3MB');
+    if ($_FILES[$key]['size'] > $max) throw new Exception('حجم الصورة أكبر من ' . round($max / 1048576) . 'MB');
     $info = @getimagesize($_FILES[$key]['tmp_name']);
     $types = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_WEBP => 'webp'];
     if (!$info || !isset($types[$info[2]])) throw new Exception('الصورة يجب أن تكون JPG أو PNG أو WEBP');
-    $dir = __DIR__ . '/../uploads/avatars';
+    $dir = __DIR__ . '/../uploads/' . $subdir;
     if (!is_dir($dir)) mkdir($dir, 0755, true);
     $name = bin2hex(random_bytes(12)) . '.' . $types[$info[2]];
     if (!move_uploaded_file($_FILES[$key]['tmp_name'], "$dir/$name")) throw new Exception('تعذر حفظ الصورة');
     return $name;
 }
+function delete_upload($subdir, $name) {
+    if ($name) @unlink(__DIR__ . '/../uploads/' . $subdir . '/' . basename($name));
+}
+function upload_url($subdir, $name) {
+    return ($name && is_file(__DIR__ . '/../uploads/' . $subdir . '/' . basename($name))) ? root_url() . '/uploads/' . $subdir . '/' . rawurlencode(basename($name)) : '';
+}
+function save_photo($key, $old = null) { return save_image($key, 'avatars', 3 * 1024 * 1024); }
 function delete_photo($name) {
     if ($name) @unlink(__DIR__ . '/../uploads/avatars/' . basename($name));
 }
@@ -37,6 +44,8 @@ function cat_opts($kind) {
         'donation' => ['نقدي', 'تحويل بنكي', 'عيني', 'كفالة طالب', 'وقف'],
         'exam' => ['حفظ', 'مراجعة', 'تجويد', 'تلاوة', 'اختبار شهري', 'اختبار نهائي'],
         'lesson' => ['حفظ جديد', 'مراجعة قريبة', 'مراجعة بعيدة', 'تلقين', 'تجويد'],
+        'riwaya' => ['حفص عن عاصم', 'شعبة عن عاصم', 'قالون عن نافع', 'ورش عن نافع', 'الدوري عن أبي عمرو', 'السوسي عن أبي عمرو'],
+        'cert_title' => ['شهادة تقدير', 'شهادة تفوق وتميّز', 'شهادة إتمام حفظ جزء', 'شهادة ختم القرآن الكريم'],
     ];
     try {
         $s = $pdo->prepare('SELECT name FROM categories WHERE kind=? AND is_active=1 ORDER BY sort_order,id');
@@ -61,7 +70,7 @@ function can_manage_categories($role) {
 
 /** الصلاحيات الافتراضية لكل دور (المدير لديه كل شيء دائماً) */
 function perm_defaults() {
-    $all = ['students', 'halaqat', 'lessons', 'exams', 'research', 'teacher_page', 'teachers_list', 'revenues', 'expenses', 'donations', 'invoices', 'payments', 'finance', 'teacher_accounts', 'categories_fin', 'categories_acad'];
+    $all = ['students', 'halaqat', 'lessons', 'exams', 'research', 'teacher_page', 'teachers_list', 'revenues', 'expenses', 'donations', 'invoices', 'payments', 'finance', 'teacher_accounts', 'categories_fin', 'categories_acad', 'certificates'];
     $t = array_fill_keys($all, 0); $a = array_fill_keys($all, 0);
     foreach (['students', 'halaqat', 'lessons', 'exams', 'research', 'teacher_page'] as $p) $t[$p] = 1;
     foreach (['teachers_list', 'revenues', 'expenses', 'donations', 'invoices', 'payments', 'finance', 'teacher_accounts', 'categories_fin'] as $p) $a[$p] = 1;

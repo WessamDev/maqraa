@@ -21,6 +21,8 @@ require __DIR__ . '/integrations.php';
 require __DIR__ . '/payments.php';
 require __DIR__ . '/profile.php';
 require __DIR__ . '/student_page.php';
+require __DIR__ . '/layout.php';
+require __DIR__ . '/certificates.php';
 
 function e($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
 function root_url() {

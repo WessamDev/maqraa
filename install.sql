@@ -1,3 +1,4 @@
+SET NAMES utf8mb4;
 CREATE DATABASE IF NOT EXISTS halaqat CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE halaqat;
 
@@ -12,6 +13,7 @@ CREATE TABLE users (
   email VARCHAR(150) NULL,
   photo VARCHAR(255) NULL,
   bio TEXT NULL,
+  signature VARCHAR(255) NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
@@ -235,3 +237,43 @@ CREATE TABLE IF NOT EXISTS guardian_students (
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
   FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS isnads (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  title VARCHAR(200) NOT NULL,
+  riwaya VARCHAR(80) NULL,
+  teacher_id INT NULL,
+  chain_text TEXT NOT NULL,
+  notes VARCHAR(255) NULL,
+  FOREIGN KEY (teacher_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS certificates (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  serial VARCHAR(24) NOT NULL UNIQUE,
+  type VARCHAR(12) NOT NULL,
+  student_id INT NOT NULL,
+  issuer_id INT NULL,
+  title VARCHAR(200) NOT NULL,
+  body TEXT NULL,
+  riwaya VARCHAR(80) NULL,
+  recitation_mode VARCHAR(40) NULL,
+  scope VARCHAR(200) NULL,
+  isnad_title VARCHAR(200) NULL,
+  isnad_text TEXT NULL,
+  style VARCHAR(20) NOT NULL DEFAULT 'classic',
+  issue_date DATE NULL,
+  status VARCHAR(12) NOT NULL DEFAULT 'pending',
+  sign_manager TINYINT(1) NOT NULL DEFAULT 1,
+  sign_supervisor TINYINT(1) NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE,
+  FOREIGN KEY (issuer_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+INSERT IGNORE INTO categories (kind,name,sort_order) VALUES
+('riwaya','حفص عن عاصم',1),('riwaya','شعبة عن عاصم',2),('riwaya','قالون عن نافع',3),('riwaya','ورش عن نافع',4),('riwaya','الدوري عن أبي عمرو',5),('riwaya','السوسي عن أبي عمرو',6),('riwaya','البزي عن ابن كثير',7),('riwaya','قنبل عن ابن كثير',8),('riwaya','هشام عن ابن عامر',9),('riwaya','ابن ذكوان عن ابن عامر',10),('riwaya','خلف عن حمزة',11),('riwaya','خلاد عن حمزة',12),('riwaya','الدوري عن الكسائي',13),('riwaya','أبو الحارث عن الكسائي',14),
+('cert_title','شهادة تقدير',1),('cert_title','شهادة تفوق وتميّز',2),('cert_title','شهادة إتمام حفظ جزء',3),('cert_title','شهادة ختم القرآن الكريم',4),('cert_title','شهادة حضور ومواظبة',5),('cert_title','شهادة شكر وتقدير',6);
+INSERT IGNORE INTO settings (skey, svalue) VALUES ('org_name', 'حلقات تحفيظ القرآن الكريم'), ('org_subtitle', 'نسأل الله أن يبارك في جهود القائمين عليها');
+
+INSERT IGNORE INTO settings (skey, svalue) VALUES ('org_manager_title', 'مدير الحلقة'), ('org_supervisor_title', 'مشرف القراءات');

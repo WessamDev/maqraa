@@ -30,6 +30,7 @@ function render_student_page(array $st, array $o) {
     $tid = $st['teacher_id'] ?? null;
     $sheikh = $tid ? scalar('SELECT name FROM users WHERE id=?', [$tid]) : '';
     $meet = $q("SELECT m.*, h.name hname FROM meetings m LEFT JOIN halaqat h ON h.id=m.halaqa_id WHERE m.start_at >= DATE_SUB(NOW(), INTERVAL 1 DAY) AND (m.halaqa_id=? OR (m.halaqa_id IS NULL AND m.teacher_id=?)) ORDER BY m.start_at LIMIT 8", [$st['halaqa_id'] ?: 0, $tid ?: 0]);
+    $certs = $q("SELECT id,title,type,issue_date FROM certificates WHERE student_id=? AND status='issued' ORDER BY issue_date DESC, id DESC");
     $att = scalar("SELECT COUNT(*) FROM lessons WHERE student_id=? AND attendance IN ('حاضر','متأخر')", [$id]);
     $tot = scalar('SELECT COUNT(*) FROM lessons WHERE student_id=?', [$id]);
     $avg = scalar('SELECT AVG(score/max_score*100) FROM exams WHERE student_id=? AND max_score>0', [$id]);
@@ -64,6 +65,11 @@ function render_student_page(array $st, array $o) {
     <?php if ($meet): ?><div class="card mb-3 border-primary"><div class="card-header fw-bold bg-primary-subtle"><i class="bi bi-camera-video"></i> الاجتماعات القادمة</div><ul class="list-group list-group-flush">
       <?php foreach ($meet as $m): ?><li class="list-group-item d-flex justify-content-between align-items-center"><span><b><?= e($m['title']) ?></b> <small class="text-muted"><?= e($m['hname']) ?></small><br><small><?= e($m['start_at']) ?> (<?= (int)$m['duration'] ?> د)</small></span>
         <a class="btn btn-sm btn-primary" target="_blank" rel="noopener" href="<?= e($m['join_url']) ?>">انضمام</a></li><?php endforeach; ?>
+    </ul></div><?php endif; ?>
+
+    <?php if ($certs): ?><div class="card mb-3 border-warning"><div class="card-header fw-bold bg-warning-subtle"><i class="bi bi-patch-check"></i> الشهادات والإجازات</div><ul class="list-group list-group-flush">
+      <?php foreach ($certs as $c): ?><li class="list-group-item d-flex justify-content-between align-items-center"><span><b><?= e($c['title']) ?></b> <span class="badge bg-light text-dark border"><?= e(cert_types()[$c['type']] ?? '') ?></span><br><small class="text-muted"><?= e($c['issue_date']) ?></small></span>
+        <a class="btn btn-sm btn-outline-success" target="_blank" href="<?= e(root_url()) ?>/certificate.php?id=<?= (int)$c['id'] ?>"><i class="bi bi-printer"></i> عرض / طباعة</a></li><?php endforeach; ?>
     </ul></div><?php endif; ?>
 
     <?php if ($fees): ?><div class="card mb-3"><div class="card-header fw-bold">الرسوم</div><div class="table-responsive"><table class="table table-sm align-middle mb-0">

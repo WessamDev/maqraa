@@ -11,6 +11,8 @@ $kinds = [
     'donation' => ['أنواع التبرعات', 'donations', 'donation_type'],
     'exam' => ['أنواع الاختبارات', 'exams', 'exam_type'],
     'lesson' => ['أنواع الحصص', 'lessons', 'lesson_type'],
+    'riwaya' => ['الروايات', 'certificates', 'riwaya'],
+    'cert_title' => ['عناوين الشهادات', 'certificates', 'title'],
 ];
 if (!$isAdmin) {
     $okk = [];

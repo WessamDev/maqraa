@@ -4,7 +4,7 @@ $me = $_SESSION['user'];
 $isAdmin = $me['role'] === 'admin';
 $id = ($isAdmin && isset($_GET['id'])) ? (int)$_GET['id'] : (int)$me['id'];
 $own = $id === (int)$me['id'];
-$q = $pdo->prepare('SELECT id,name,username,role,phone,email,photo,bio,password,student_id,created_at FROM users WHERE id=?');
+$q = $pdo->prepare('SELECT id,name,username,role,phone,email,photo,bio,signature,password,student_id,created_at FROM users WHERE id=?');
 $q->execute([$id]);
 $u = $q->fetch();
 if (!$u) { http_response_code(404); die('المستخدم غير موجود'); }
@@ -24,8 +24,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!empty($_POST['remove_photo'])) $photo = null;
             $new = save_photo('photo');
             if ($new !== null) $photo = $new;
-            $pdo->prepare('UPDATE users SET name=?, phone=?, email=?, bio=?, photo=? WHERE id=?')
-                ->execute([$name, $phone ?: null, $email ?: null, trim($_POST['bio'] ?? '') ?: null, $photo, $id]);
+            $oldSig = $u['signature']; $sig = $oldSig;
+            if (in_array($u['role'], ['teacher', 'admin'], true)) {
+                if (!empty($_POST['remove_sig'])) $sig = null;
+                $ns = save_image('sig', 'signatures', 1048576);
+                if ($ns !== null) $sig = $ns;
+            }
+            $pdo->prepare('UPDATE users SET name=?, phone=?, email=?, bio=?, photo=?, signature=? WHERE id=?')
+                ->execute([$name, $phone ?: null, $email ?: null, trim($_POST['bio'] ?? '') ?: null, $photo, $sig, $id]);
+            if ($oldSig && $oldSig !== $sig) delete_upload('signatures', $oldSig);
             if ($u['role'] === 'student' && $u['student_id']) $pdo->prepare('UPDATE students SET photo=? WHERE id=?')->execute([$photo, $u['student_id']]);
             if ($old && $old !== $photo) release_photo($old);
             if ($own) $_SESSION['user']['name'] = $name;
@@ -100,6 +107,8 @@ include __DIR__ . '/' . ($AREA === 'admin' ? 'header.php' : 'portal_header.php')
         <div class="col-md-6"><label class="form-label">البريد الإلكتروني</label><input name="email" class="form-control" dir="ltr" value="<?= e($u['email']) ?>"></div>
         <div class="col-md-6"><label class="form-label">الصورة الشخصية (JPG/PNG/WEBP حتى 3MB)</label><input type="file" name="photo" class="form-control" accept="image/jpeg,image/png,image/webp">
           <?php if ($u['photo']): ?><div class="form-check mt-1"><input class="form-check-input" type="checkbox" name="remove_photo" value="1" id="rp"><label class="form-check-label" for="rp">حذف الصورة الحالية</label></div><?php endif; ?></div>
+        <?php if (in_array($u['role'], ['teacher', 'admin'], true)): ?><div class="col-12"><label class="form-label">صورة التوقيع (تظهر على الشهادات والإجازات التي تصدرها؛ PNG شفاف يُفضّل، حتى 1MB)</label>
+          <div class="d-flex align-items-center gap-3"><?php if (upload_url('signatures', $u['signature'])): ?><img src="<?= e(upload_url('signatures', $u['signature'])) ?>" style="height:44px;background:#f4f4f4" alt=""><label class="small"><input type="checkbox" name="remove_sig" value="1"> حذف</label><?php endif; ?><input type="file" name="sig" class="form-control" accept="image/png,image/jpeg,image/webp"></div></div><?php endif; ?>
         <div class="col-12"><label class="form-label">نبذة</label><textarea name="bio" rows="3" class="form-control"><?= e($u['bio']) ?></textarea></div>
         <div class="col-12"><button class="btn btn-success"><i class="bi bi-check-lg"></i> حفظ</button></div>
       </form></div></div>
